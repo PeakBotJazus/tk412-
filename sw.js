@@ -1,9 +1,9 @@
 // Сначала сеть (чтобы обновления приходили сразу), при отсутствии интернета — кэш.
-var CACHE = "tk412-v2";
+var CACHE = "tk412-v5";
 var API = "https://tk412.amogusovick.workers.dev";
 var FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return Promise.all(FILES.map(function (f) { return c.add(f).catch(function () {}); })); }));
   self.skipWaiting();
 });
 self.addEventListener("activate", function (e) {
@@ -14,16 +14,16 @@ self.addEventListener("activate", function (e) {
 });
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET") return;
+  if (new URL(e.request.url).origin !== self.location.origin) return; // запросы к серверу (токены, профили) в кэш не кладём
   e.respondWith(
     fetch(e.request).then(function (r) {
-      var copy = r.clone();
-      caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+      if (r.ok && r.status === 200) { var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); }
       return r;
     }).catch(function () { return caches.match(e.request).then(function (m) { return m || caches.match("./"); }); })
   );
 });
 
-// Уведомления о заменах: сервер присылает пустой сигнал, текст берём у него же
+// Уведомления: сервер присылает пустой сигнал, текст берём у него же
 self.addEventListener("push", function (e) {
   e.waitUntil((async function () {
     var title = "Замена в расписании", body = "Откройте приложение, чтобы посмотреть";
@@ -41,4 +41,16 @@ self.addEventListener("notificationclick", function (e) {
     for (var i = 0; i < list.length; i++) if ("focus" in list[i]) return list[i].focus();
     return clients.openWindow("./");
   }));
+});
+
+// Браузер сам обновил подписку на уведомления — подписываемся заново, чтобы они не пропали
+function u8(b) { var r = atob((b + "=".repeat((4 - b.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+self.addEventListener("pushsubscriptionchange", function (e) {
+  e.waitUntil((async function () {
+    try {
+      var k = await (await fetch(API + "/push/key")).json();
+      var sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.key) });
+      await fetch(API + "/push/sub", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
+    } catch (x) {}
+  })());
 });

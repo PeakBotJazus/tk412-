@@ -304,12 +304,17 @@ function applyTheme(){var r=document.documentElement;if(cfg.theme==="auto")r.rem
   fx();icons()}
 function isDark(){try{return cfg.theme==="dark"||(cfg.theme==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches)}catch(e){return false}}
 function icons(){
-  if(!document.querySelector)return;var au=!!cfg.au,hw=!!cfg.hw;
+  if(!document.querySelector)return;var set=cfg.hw?"hw":cfg.au?"au":"";
   function at(q,a,v){var e=document.querySelector(q);if(e)e.setAttribute(a,v)}
-  at('link[rel="manifest"]',"href",hw?"manifest-hw.webmanifest":au?"manifest-au.webmanifest":"manifest.webmanifest");
-  at('link[rel="icon"]',"href",hw?"icon-hw-192.png":au?"icon-au-192.png":"icon-192.png");
-  at('link[rel="apple-touch-icon"]',"href",hw?"icon-hw-180.png":au?"icon-au-180.png":"icon-180.png");
-  at('meta[name="theme-color"]',"content",hw?"#140a1f":au?"#2a1710":(cfg.sk?(isDark()?"#1a1022":"#fdf0f5"):(cfg.cc?"#0a3f8f":(cfg.lg?"#6a8fd8":"#2f6fed"))));
+  function apply(t){
+    at('link[rel="manifest"]',"href",t?"manifest-"+t+".webmanifest":"manifest.webmanifest");
+    at('link[rel="icon"]',"href",t?"icon-"+t+"-192.png":"icon-192.png");
+    at('link[rel="apple-touch-icon"]',"href",t?"icon-"+t+"-180.png":"icon-180.png");
+  }
+  at('meta[name="theme-color"]',"content",cfg.hw?"#140a1f":cfg.au?"#2a1710":(cfg.sk?(isDark()?"#1a1022":"#fdf0f5"):(cfg.cc?"#0a3f8f":(cfg.lg?"#6a8fd8":"#2f6fed"))));
+  if(!set){apply("");return}
+  function ex(u){return fetch(u,{method:"HEAD",cache:"no-store"}).then(function(r){return r.ok}).catch(function(){return false})}
+  Promise.all([ex("manifest-"+set+".webmanifest"),ex("icon-"+set+"-192.png"),ex("icon-"+set+"-512.png")]).then(function(r){apply(r[0]&&r[1]&&r[2]?set:"")});
 }
 function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function bez(b,t){var u=1-t;return[u*u*u*b[0][0]+3*u*u*t*b[1][0]+3*u*t*t*b[2][0]+t*t*t*b[3][0],u*u*u*b[0][1]+3*u*u*t*b[1][1]+3*u*t*t*b[2][1]+t*t*t*b[3][1]]}
@@ -365,8 +370,9 @@ function fx(){
 function renderSet(){
   var el=document.getElementById("set");
   var cur=cfg.hw?"Хэллоуин 🎃":cfg.au?"Осень 🍂":cfg.cc?"Coconut 🥥":cfg.lg?"Liquid Glass 🫧":cfg.sk?"Sakura 🌸":"Обычная · "+({light:"светлая",dark:"тёмная"}[cfg.theme]||"как в системе");
-  el.innerHTML='<div class="box" style="margin:0 0 12px"><h2>Настройки</h2><label class="opt" style="margin-top:0"><input type="checkbox" id="smg"'+(cfg.smg?" checked":"")+'><span><b>Я в СМГ по физкультуре</b><br><small class="t">Добавит занятия СМГ №3: вт и чт 9:25–10:20, сб 13:45–14:30</small></span></label><label class="opt"><input type="checkbox" id="pn"><span><b>Уведомления о заменах</b><br><small class="t" id="pns"></small></span></label><button class="l" id="pt" style="margin:8px 0 0 34px;display:none">Отправить тест</button></div>'
+  el.innerHTML=profHtml()+'<div class="box" style="margin:0 0 12px"><h2>Настройки</h2><label class="opt" style="margin-top:0"><input type="checkbox" id="smg"'+(cfg.smg?" checked":"")+'><span><b>Я в СМГ по физкультуре</b><br><small class="t">Добавит занятия СМГ №3: вт и чт 9:25–10:20, сб 13:45–14:30</small></span></label><label class="opt"><input type="checkbox" id="pn"><span><b>Уведомления о заменах</b><br><small class="t" id="pns"></small></span></label><button class="l" id="pt" style="margin:8px 0 0 34px;display:none">Отправить тест</button></div>'
    +'<button class="menu" id="gt"><span><b>Темы оформления</b><small>Сейчас: '+cur+'</small></span><i>›</i></button>';
+  profBind(el);
   el.querySelector("#gt").onclick=function(){go("themes")};
   el.querySelector("#pn").onchange=function(){if(this.checked)pushOn();else pushOff()};
   el.querySelector("#pt").onclick=pushTest;
@@ -432,6 +438,70 @@ function autoDay(){
   now=new Date();var d=pickDay(now),k=key(d);
   if(k!==lastAuto){lastAuto=k;setBase(d);render()}
 }
+// ---------- Аккаунт (почта и пароль), староста, общие заметки ----------
+var auth=ld("tk412_auth",null),gn=ld("tk412_gn",{}),pf="",pmode="login",pfv={f:"",l:"",e:""};
+function gi(id){return document.getElementById(id)}
+function api(path,body){var h={};if(auth&&auth.token)h["x-token"]=auth.token;if(body)h["content-type"]="application/json";return fetch(API+path,{method:body?"POST":"GET",headers:h,body:body?JSON.stringify(body):undefined}).then(function(r){return r.json()})}
+function isSt(){return!!(auth&&auth.role==="starosta")}
+function saveAuth(){sv("tk412_auth",auth)}
+function syncMe(){
+  if(!API||!auth)return;
+  api("/me").then(function(j){
+    if(!j.ok){auth=null;saveAuth();pf="Сессия закончилась, войдите снова";renderSet();render();return}
+    if(j.role!==auth.role){auth.role=j.role;saveAuth();render();renderSet()}
+  }).catch(function(){});
+}
+function syncNotes(){
+  if(!API)return;
+  api("/notes").then(function(j){if(JSON.stringify(j)!==JSON.stringify(gn)){gn=j;sv("tk412_gn",j);render()}}).catch(function(){});
+}
+function doAuth(){
+  var reg=pmode==="reg",e=gi("em").value.trim(),p=gi("pw").value;
+  pfv={f:reg?gi("fn").value:pfv.f,l:reg?gi("ln").value:pfv.l,e:e};
+  if(reg&&p!==gi("pw2").value){pf="⚠ Пароли не совпадают";renderSet();return}
+  pf="Подождите…";if(gi("pm"))gi("pm").textContent=pf;
+  api(reg?"/auth/register":"/auth/login",reg?{email:e,password:p,first:pfv.f,last:pfv.l}:{email:e,password:p}).then(function(j){
+    if(j.error){pf="⚠ "+j.error;return}
+    auth={token:j.token,first:j.first,last:j.last,email:j.email,role:j.role};saveAuth();pf="";pfv={f:"",l:"",e:""};
+  }).catch(function(){pf="⚠ Нет связи с сервером"}).then(function(){renderSet();render()});
+}
+function doRole(){
+  api("/auth/role",{code:gi("sc").value}).then(function(j){
+    if(j.error){pf="⚠ "+j.error}else{auth.role=j.role;saveAuth();pf="Вы теперь староста"}
+  }).catch(function(){pf="⚠ Нет связи с сервером"}).then(function(){renderSet();render()});
+}
+function doPasswd(){
+  api("/auth/passwd",{old:gi("op").value,new:gi("np").value}).then(function(j){pf=j.error?"⚠ "+j.error:"Пароль изменён"}).catch(function(){pf="⚠ Нет связи с сервером"}).then(renderSet);
+}
+function doLogout(){if(auth&&API)api("/auth/logout",{}).catch(function(){});auth=null;saveAuth();pf="";renderSet();render()}
+function profHtml(){
+  var h='<div class="box" style="margin:0 0 12px"><h2>Профиль</h2>',reg=pmode==="reg";
+  if(!auth){
+    h+='<div class="seg" style="margin-bottom:10px"><button class="chip'+(reg?"":" on")+'" data-pm="login">Вход</button><button class="chip'+(reg?" on":"")+'" data-pm="reg">Регистрация</button></div>';
+    if(reg)h+='<input id="fn" placeholder="Имя" autocomplete="given-name" value="'+esc(pfv.f)+'"><input id="ln" placeholder="Фамилия" autocomplete="family-name" style="margin-top:8px" value="'+esc(pfv.l)+'">';
+    h+='<input id="em" type="email" inputmode="email" autocomplete="email" placeholder="Почта" style="margin-top:8px" value="'+esc(pfv.e)+'"><input id="pw" type="password" autocomplete="'+(reg?"new-password":"current-password")+'" placeholder="Пароль'+(reg?" (от 8 символов)":"")+'" style="margin-top:8px">';
+    if(reg)h+='<input id="pw2" type="password" autocomplete="new-password" placeholder="Повторите пароль" style="margin-top:8px">';
+    h+='<div class="btns"><button class="pri" id="go">'+(reg?"Зарегистрироваться":"Войти")+"</button></div>";
+    if(reg)h+='<div class="t" style="margin-top:8px">Почта нужна только как логин: письма с подтверждением не отправляются, а восстановить пароль нельзя. Запомните его.</div>';
+  }else{
+    h+='<div class="s">'+esc(auth.first+" "+auth.last)+'</div><div class="t">'+esc(auth.email||"")+" · "+(isSt()?"староста":"студент")+"</div>";
+    if(!isSt())h+='<button class="l" id="sr" style="margin-top:10px">Я староста</button><div id="sf" style="display:none;margin-top:8px"><input id="sc" placeholder="Код старосты"><div class="btns"><button class="pri" id="sb">Подтвердить</button></div></div>';
+    h+='<div style="margin-top:10px"><button class="l" id="cp">Сменить пароль</button></div><div id="pf2" style="display:none;margin-top:8px"><input id="op" type="password" autocomplete="current-password" placeholder="Текущий пароль"><input id="np" type="password" autocomplete="new-password" placeholder="Новый пароль (от 8 символов)" style="margin-top:8px"><div class="btns"><button class="pri" id="cb">Сохранить пароль</button></div></div>';
+    h+='<div style="margin-top:10px"><button class="l" id="lo">Выйти</button></div>';
+  }
+  return h+'<div class="t" id="pm" style="margin-top:8px">'+esc(pf)+"</div></div>";
+}
+function profBind(el){
+  var b;
+  if(b=el.querySelector("#go"))b.onclick=doAuth;
+  ["pw","pw2"].forEach(function(id){var f=el.querySelector("#"+id);if(f)f.onkeydown=function(e){if(e.key==="Enter")doAuth()}});
+  if(b=el.querySelector("#lo"))b.onclick=doLogout;
+  if(b=el.querySelector("#sb"))b.onclick=doRole;
+  if(b=el.querySelector("#cb"))b.onclick=doPasswd;
+  if(b=el.querySelector("#sr"))b.onclick=function(){var f=gi("sf");f.style.display=f.style.display==="none"?"block":"none"};
+  if(b=el.querySelector("#cp"))b.onclick=function(){var f=gi("pf2");f.style.display=f.style.display==="none"?"block":"none"};
+  el.onclick=function(e){var c=e.target.closest("[data-pm]");if(c){pmode=c.dataset.pm;pf="";renderSet()}};
+}
 // ---------- Уведомления о заменах (Web Push) ----------
 var PUBOK="PushManager" in window&&"serviceWorker" in navigator&&"Notification" in window,pmsg="";
 function u8(b){var r=atob((b+"=".repeat((4-b.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/")),o=new Uint8Array(r.length);for(var i=0;i<r.length;i++)o[i]=r.charCodeAt(i);return o}
@@ -467,24 +537,27 @@ function pushTest(){
   .then(function(j){pmsg=j.status&&j.status<300?"Тест отправлен, уведомление придёт через пару секунд":"⚠ Тест не удался: "+(j.error||("ответ "+j.status))})
   .catch(function(){pmsg="⚠ Нет связи с сервером"}).then(pushState);
 }
-function noteHtml(k,n){var x=notes[k+"|"+n];return x?'<div class="note">📝 '+esc(x.t||"Напоминание")+(x.at?" · ⏰ "+esc(x.at.replace("T"," ")):"")+"</div>":""}
+function noteHtml(k,n){var g=(gn[k]||{})[n],x=notes[k+"|"+n],h=g?'<div class="note">📌 '+esc(g.t)+' <small class="t">· староста</small></div>':"";return h+(x?'<div class="note">📝 '+esc(x.t||"Напоминание")+(x.at?" · ⏰ "+esc(x.at.replace("T"," ")):"")+"</div>":"")}
 function pad(x){return("0"+x).slice(-2)}
 function fmtD(d){return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"T"+pad(d.getHours())+pad(d.getMinutes())+"00"}
 function editSub(n){
   var k=key(dateOf(sel)),cur=(subs[k]||{})[n]||"",nt=notes[k+"|"+n]||{t:"",at:""},L=document.getElementById("list");
   var old=L.querySelector(".box");if(old){var same=old._n===n;old.remove();if(same)return}
   var box=document.createElement("div");box.className="box";box._n=n;
-  box.innerHTML='<h2>'+n+' пара</h2><input class="si" placeholder="Замена: например, ТЭС, каб. 406, или пары нет"><textarea class="ni" rows="2" placeholder="Заметка к паре" style="margin-top:8px"></textarea><div class="t" style="margin:8px 0 4px">Напомнить</div><input type="datetime-local" class="ai"><a class="cal" target="_blank" rel="noopener" style="display:none">Добавить напоминание в календарь</a><div class="btns"><button class="x">Убрать</button><button class="pri">Сохранить</button></div>';
+  box.innerHTML='<h2>'+n+' пара</h2><input class="si" placeholder="Замена: например, ТЭС, каб. 406, или пары нет"><textarea class="ni" rows="2" placeholder="Заметка к паре" style="margin-top:8px"></textarea><div class="t" style="margin:8px 0 4px">Напомнить</div><input type="datetime-local" class="ai"><a class="cal" target="_blank" rel="noopener" style="display:none">Добавить напоминание в календарь</a>'+(isSt()?'<div class="t" style="margin:12px 0 4px">Заметка для всей группы (староста)</div><input class="gni" placeholder="Например: тест по теме 3">':"")+'<div class="btns"><button class="x">Убрать</button><button class="pri">Сохранить</button></div>';
   L.querySelector('[data-n="'+n+'"]').after(box);
   var si=box.querySelector(".si"),ni=box.querySelector(".ni"),ai=box.querySelector(".ai"),cal=box.querySelector(".cal");
   si.value=cur;ni.value=nt.t;ai.value=nt.at||"";
+  var gni=box.querySelector(".gni");if(gni)gni.value=((gn[k]||{})[n]||{}).t||"";
   function link(){var v=ai.value;if(!v){cal.style.display="none";return}var a=new Date(v),e=new Date(+a+9e5);cal.href="https://calendar.google.com/calendar/render?action=TEMPLATE&text="+encodeURIComponent("ТК 412, "+n+" пара: "+(ni.value||"напоминание"))+"&dates="+fmtD(a)+"/"+fmtD(e)+"&ctz=Europe%2FMinsk";cal.style.display="block"}
   ai.onchange=link;ni.oninput=link;link();
   function done(clear){
     var v=clear?"":si.value.trim(),t=clear?"":ni.value.trim(),q=k+"|"+n;
     subs[k]=subs[k]||{};if(v)subs[k][n]=v;else delete subs[k][n];
     if(t||(!clear&&ai.value)){notes[q]={t:t,at:ai.value};delete seen[q]}else delete notes[q];
-    sv("tk412_subs",subs);sv("tk412_notes",notes);sv("tk412_seen",seen);render()}
+    sv("tk412_subs",subs);sv("tk412_notes",notes);sv("tk412_seen",seen);
+    if(!clear&&gni&&gni.value.trim()!==(((gn[k]||{})[n]||{}).t||""))api("/note",{token:auth.token,date:k,pair:n,text:gni.value.trim()}).then(syncNotes).catch(function(){});
+    render()}
   box.querySelector(".pri").onclick=function(){done(false)};
   box.querySelector(".x").onclick=function(){done(true)};
 }
@@ -509,7 +582,7 @@ function syncMenu(force){
 function sync(){
   if(!API)return;
   fetch(API+"/subs?g="+encodeURIComponent(GROUP)).then(function(r){return r.json()}).then(function(j){remote=j;sv("tk412_remote",j);autoDay();render()}).catch(function(){});
-  syncMenu();
+  syncMenu();syncNotes();syncMe();
 }
 function renderLunch(){
   var el=document.getElementById("lunch");
