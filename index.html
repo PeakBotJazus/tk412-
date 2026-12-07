@@ -338,7 +338,7 @@ function applyTheme(){var r=document.documentElement;if(cfg.theme==="auto")r.rem
   fx();icons()}
 function isDark(){try{return cfg.theme==="dark"||(cfg.theme==="auto"&&window.matchMedia("(prefers-color-scheme: dark)").matches)}catch(e){return false}}
 function icons(){
-  if(!document.querySelector)return;var set=cfg.hw?"hw":cfg.au?"au":"";
+  if(!document.querySelector)return;var set=cfg.ny?"ny":cfg.hw?"hw":cfg.au?"au":"";
   function at(q,a,v){var e=document.querySelector(q);if(e)e.setAttribute(a,v)}
   function apply(t){
     at('link[rel="manifest"]',"href",t?"manifest-"+t+".webmanifest":"manifest.webmanifest");
@@ -479,7 +479,7 @@ function renderThemes(){
   }
   if(m!=="none"){
     h+='<div class="box"><h2>Анимация</h2><label class="opt" style="margin-top:0"><input type="checkbox" id="fxc"'+(cfg.fx!==false?" checked":"")+'><span><b>'+(m==="cc"?"Летающие баночки":m==="hw"?"Летающие смайлики":m==="au"?"Падающие листья":m==="ny"?"Падающий снег":m==="sk"?"Падающие лепестки":"Живой фон")+'</b><br><small class="t">'+(m==="lg"?"Плавающие цветные блики за стеклом":"Движущиеся картинки на фоне")+'</small></span></label>'
-      +((m==="au"||m==="hw")?'<small class="t" style="display:block;margin-top:12px">Иконка '+(m==="hw"?"🎃":"🍂")+' применится к новым установкам. Чтобы сменить значок на главном экране, удалите ярлык и установите приложение заново</small>':"")+"</div>";
+      +((m==="au"||m==="hw"||m==="ny")?'<small class="t" style="display:block;margin-top:12px">Иконка '+(m==="hw"?"🎃":m==="ny"?"🎄":"🍂")+' применится к новым установкам. Чтобы сменить значок на главном экране, удалите ярлык и установите приложение заново</small>':"")+"</div>";
   }
   el.innerHTML=h;
   el.onclick=function(e){
@@ -548,25 +548,9 @@ function doAuth(){
   if(reg&&p!==gi("pw2").value){pf="⚠ Пароли не совпадают";renderSet();return}
   pf="Подождите…";if(gi("pm"))gi("pm").textContent=pf;
   api(reg?"/auth/register":"/auth/login",reg?{email:e,password:p,first:pfv.f,last:pfv.l}:{email:e,password:p}).then(function(j){
-    if(j.needVerify){pfv.e=j.email||e;pmode="verify";pf=j.error?"⚠ "+j.error:"Мы отправили код на вашу почту";return}
     if(j.error){pf="⚠ "+j.error;return}
     auth={token:j.token,first:j.first,last:j.last,email:j.email,role:j.role};saveAuth();pf="";pfv={f:"",l:"",e:""};
   }).catch(function(){pf="⚠ Нет связи с сервером"}).then(function(){renderSet();render()});
-}
-function gotAuth(j){auth={token:j.token,first:j.first,last:j.last,email:j.email,role:j.role};saveAuth();pf="";pmode="login";pfv={f:"",l:"",e:""}}
-function doVerify(){
-  api("/auth/verify",{email:pfv.e,code:gi("cd").value}).then(function(j){if(j.error)pf="⚠ "+j.error;else gotAuth(j)}).catch(function(){pf="⚠ Нет связи с сервером"}).then(function(){renderSet();render()});
-}
-function doResend(){
-  api("/auth/resend",{email:pfv.e}).then(function(j){pf=j.error?"⚠ "+j.error:"Код отправлен ещё раз"}).catch(function(){pf="⚠ Нет связи с сервером"}).then(renderSet);
-}
-function doForgot(){
-  pfv.e=gi("em").value.trim();
-  api("/auth/forgot",{email:pfv.e}).then(function(j){if(j.error)pf="⚠ "+j.error;else{pmode="reset";pf="Если такая почта зарегистрирована, мы отправили на неё код"}}).catch(function(){pf="⚠ Нет связи с сервером"}).then(renderSet);
-}
-function doReset(){
-  var p=gi("pw").value;if(p!==gi("pw2").value){pf="⚠ Пароли не совпадают";renderSet();return}
-  api("/auth/reset",{email:pfv.e,code:gi("cd").value,password:p}).then(function(j){if(j.error)pf="⚠ "+j.error;else gotAuth(j)}).catch(function(){pf="⚠ Нет связи с сервером"}).then(function(){renderSet();render()});
 }
 function doRole(){
   api("/auth/role",{code:gi("sc").value}).then(function(j){
@@ -579,20 +563,13 @@ function doPasswd(){
 function doLogout(){if(auth&&API)api("/auth/logout",{}).catch(function(){});auth=null;saveAuth();pf="";renderSet();render()}
 function profHtml(){
   var h='<div class="box" style="margin:0 0 12px"><h2>Профиль</h2>',reg=pmode==="reg";
-  if(!auth&&pmode==="verify"){
-    h+='<div class="t">Мы отправили код на <b>'+esc(pfv.e)+'</b>. Введите 6 цифр из письма (загляните и в «Спам»). Код действует 15 минут.</div><input id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Код из письма" style="margin-top:8px"><div class="btns"><button class="pri" id="vf">Подтвердить</button></div><div style="margin-top:8px"><button class="l" id="rs">Отправить код ещё раз</button> · <button class="l" data-pm="login">Назад</button></div>';
-  }else if(!auth&&pmode==="forgot"){
-    h+='<div class="t">Введите почту, на которую вы регистрировались. Мы отправим код для смены пароля.</div><input id="em" type="email" inputmode="email" autocomplete="email" placeholder="Почта" style="margin-top:8px" value="'+esc(pfv.e)+'"><div class="btns"><button class="pri" id="fg">Отправить код</button></div><div style="margin-top:8px"><button class="l" data-pm="login">Назад</button></div>';
-  }else if(!auth&&pmode==="reset"){
-    h+='<div class="t">Код отправлен на <b>'+esc(pfv.e)+'</b>. Введите его и придумайте новый пароль.</div><input id="cd" inputmode="numeric" maxlength="6" placeholder="Код из письма" style="margin-top:8px"><input id="pw" type="password" autocomplete="new-password" placeholder="Новый пароль (от 8 символов)" style="margin-top:8px"><input id="pw2" type="password" autocomplete="new-password" placeholder="Повторите пароль" style="margin-top:8px"><div class="btns"><button class="pri" id="rt">Сменить пароль</button></div><div style="margin-top:8px"><button class="l" data-pm="login">Назад</button></div>';
-  }else if(!auth){
+  if(!auth){
     h+='<div class="seg" style="margin-bottom:10px"><button class="chip'+(reg?"":" on")+'" data-pm="login">Вход</button><button class="chip'+(reg?" on":"")+'" data-pm="reg">Регистрация</button></div>';
     if(reg)h+='<input id="fn" placeholder="Имя" autocomplete="given-name" value="'+esc(pfv.f)+'"><input id="ln" placeholder="Фамилия" autocomplete="family-name" style="margin-top:8px" value="'+esc(pfv.l)+'">';
     h+='<input id="em" type="email" inputmode="email" autocomplete="email" placeholder="Почта" style="margin-top:8px" value="'+esc(pfv.e)+'"><input id="pw" type="password" autocomplete="'+(reg?"new-password":"current-password")+'" placeholder="Пароль'+(reg?" (от 8 символов)":"")+'" style="margin-top:8px">';
     if(reg)h+='<input id="pw2" type="password" autocomplete="new-password" placeholder="Повторите пароль" style="margin-top:8px">';
     h+='<div class="btns"><button class="pri" id="go">'+(reg?"Зарегистрироваться":"Войти")+"</button></div>";
-    if(!reg)h+='<div style="margin-top:8px"><button class="l" data-pm="forgot">Забыли пароль?</button></div>';
-    if(reg)h+='<div class="t" style="margin-top:8px">Если на сервере включена отправка писем, мы пришлём код подтверждения на эту почту. Если нет, почта служит только логином.</div>';
+    if(reg)h+='<div class="t" style="margin-top:8px">Почта нужна только как логин: письма не отправляются, а восстановить пароль нельзя. Запомните его.</div>';
   }else{
     h+='<div class="s">'+esc(auth.first+" "+auth.last)+'</div><div class="t">'+esc(auth.email||"")+" · "+(isSt()?"староста":"студент")+"</div>";
     if(!isSt())h+='<button class="l" id="sr" style="margin-top:10px">Я староста</button><div id="sf" style="display:none;margin-top:8px"><input id="sc" placeholder="Код старосты"><div class="btns"><button class="pri" id="sb">Подтвердить</button></div></div>';
@@ -605,11 +582,6 @@ function profBind(el){
   var b;
   if(b=el.querySelector("#go"))b.onclick=doAuth;
   ["pw","pw2"].forEach(function(id){var f=el.querySelector("#"+id);if(f)f.onkeydown=function(e){if(e.key==="Enter")doAuth()}});
-  if(b=el.querySelector("#vf"))b.onclick=doVerify;
-  if(b=el.querySelector("#rs"))b.onclick=doResend;
-  if(b=el.querySelector("#fg"))b.onclick=doForgot;
-  if(b=el.querySelector("#rt"))b.onclick=doReset;
-  ["cd","em"].forEach(function(id){var f=el.querySelector("#"+id);if(f)f.onkeydown=function(e){if(e.key==="Enter"){if(el.querySelector("#vf"))doVerify();else if(el.querySelector("#fg"))doForgot()}}});
   if(b=el.querySelector("#lo"))b.onclick=doLogout;
   if(b=el.querySelector("#sb"))b.onclick=doRole;
   if(b=el.querySelector("#cb"))b.onclick=doPasswd;
